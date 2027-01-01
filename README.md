@@ -5,7 +5,7 @@
 **Programme:** Master's Programme  
 **Project:** Build, Attack, Defend and Explain an AI Security Detector  
 **Deadline:** 20 January 2027, 23:59 (Tashkent time)  
-**Status:** In progress
+**Status:** In progress — Baseline completed (1 January 2027)
 
 ## 1. Problem and Dataset
 
@@ -29,36 +29,84 @@ explainability and security compliance.
 - Classification task: Binary classification
 - Target encoding: Normal = 0, Attack = 1
 
-Dataset characteristics and data quality findings will be
-documented after exploratory data analysis.
+| Dataset Characteristic | Original Dataset | Cleaned Dataset |
+|---|---:|---:|
+| Observations | 123,117 | 117,911 |
+| Features | 83 | 82 |
+| Normal traffic | 12,507 | 12,011 |
+| Attack traffic | 110,610 | 105,900 |
+| Missing values | 0 | 0 |
+| Infinite values | 0 | 0 |
+
+Normal traffic includes MQTT_Publish, Thing_Speak and Wipro_bulb. The remaining nine observed traffic classes are mapped to Attack.
+
+The cleaned dataset remains imbalanced, with approximately 89.81% attack traffic and 10.19% normal traffic. This imbalance is considered when interpreting model performance.
+
+The raw dataset is retrieved directly from UCI and is not stored in the repository.
 
 ## 2. Methodology
 
 ### 2.1 Data Preparation
 
-- Dataset loading using ucimlrepo
-- Data quality assessment and cleaning
-- Binary target construction
-- Feature preprocessing
-- Data leakage assessment
-- Stratified 80/20 train-test split
-- Random state: 42
+The dataset was retrieved using the ucimlrepo package and examined for missing values, infinite values, duplicate observations, conflicting labels and constant features.
 
-### 2.2 Baseline Models
+The following cleaning steps were performed:
 
-- Logistic Regression
-- Random Forest
+- Removed 107 observations with identical features but conflicting binary labels.
+- Removed 5,099 duplicate observations after resolving label conflicts.
+- Removed one constant feature (bwd_URG_flag_count).
+- Retained 117,911 observations and 82 input features.
+- Applied a stratified 80/20 train-test split with random_state=42.
 
-### 2.3 Evaluation Metrics
+| Data Partition | Observations |
+|---|---:|
+| Training set | 94,328 |
+| Test set | 23,583 |
+| Total | 117,911 |
+
+Exact duplicate removal was performed before splitting to reduce the risk of duplicate-related data leakage.
+
+### 2.2 Feature Preprocessing
+
+The cleaned dataset contains 80 numerical and two categorical features (proto and service).
+
+Categorical features were transformed using OneHotEncoder with handle_unknown="ignore". Numerical features were standardised for Logistic Regression and retained without scaling for Random Forest.
+
+Both preprocessing pipelines produced 93 transformed features. Preprocessing was fitted exclusively on the training set.
+
+No class balancing was applied.
+
+### 2.3 Baseline Models
+
+Two supervised machine learning models were trained:
+
+- Logistic Regression: solver="lbfgs", max_iter=2000, random_state=42.
+- Random Forest: n_estimators=100, random_state=42.
+
+Both models were implemented using scikit-learn pipelines. No hyperparameter optimisation was performed.
+
+### 2.4 Evaluation Metrics
 
 - Accuracy
 - Precision
 - Recall
 - F1-score
+- Macro F1-score
+- Balanced accuracy
 - Confusion matrix
+- False positive rate
+- False negative rate
+- Per-class classification report
 
-All experiments will use a consistent held-out test set.
-Preprocessing will be fitted using training data only.
+Precision, recall and binary F1-score use Attack (label 1) as the positive class.
+
+All subsequent experiments must use the same held-out test set to ensure comparability.
+
+### 2.5 Reproducibility
+
+The dataset fingerprint, cleaning configuration, model parameters, software versions, exact train-test indices and transformed feature names are exported to results/metrics/.
+
+These artifacts provide a common experimental reference for subsequent poisoning, defence and explainability experiments.
 
 ## 3. Threat Model
 
@@ -75,15 +123,56 @@ and MITRE ATLAS, with corresponding risk levels.
 
 ### 4.1 Baseline Performance
 
-**Responsible:** Role 1
+**Responsible:** Role 1 — Anna Semenova
 
-| Model | Accuracy | Precision | Recall | F1-score |
-|---|---:|---:|---:|---:|
-| Logistic Regression | TBD | TBD | TBD | TBD |
-| Random Forest | TBD | TBD | TBD | TBD |
+**Status:** Completed
 
-Confusion matrices will be added after model evaluation.
+| Model | Accuracy | Precision | Recall | F1-score | Macro F1 | Balanced Accuracy |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 0.9897 | 0.9953 | 0.9932 | 0.9942 | 0.9720 | 0.9760 |
+| Random Forest | 0.9992 | 0.9993 | 0.9998 | 0.9996 | 0.9978 | 0.9968 |
 
+The majority-class accuracy reference is 0.8981. Both models outperform this reference.
+
+#### Error Analysis
+
+| Model | TN | FP | FN | TP | Total Errors | FPR | FNR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Logistic Regression | 2,303 | 99 | 145 | 21,036 | 244 | 0.0412 | 0.0068 |
+| Random Forest | 2,387 | 15 | 4 | 21,177 | 19 | 0.0062 | 0.0002 |
+
+#### Model Comparison
+
+![Baseline Model Comparison](results/figures/baseline_model_comparison.png)
+
+#### Confusion Matrices
+
+**Logistic Regression**
+
+![Logistic Regression Confusion Matrix](results/figures/logistic_regression_confusion_matrix.png)
+
+**Random Forest**
+
+![Random Forest Confusion Matrix](results/figures/random_forest_confusion_matrix.png)
+
+#### Observations
+
+Random Forest outperformed Logistic Regression across all reported evaluation metrics and produced 92.21% fewer classification errors.
+
+Its lower false positive rate could help reduce alert fatigue, while its lower false negative rate indicates stronger attack detection on the held-out test set.
+
+Both models will serve as baselines for subsequent security experiments. Random Forest will also be used for SHAP-based explainability.
+
+The high baseline performance does not establish adversarial robustness or generalisability to unseen IoT environments.
+
+#### Experimental Artifacts
+
+- [Baseline notebook](notebooks/01_baseline.ipynb)
+- [Evaluation metrics](results/metrics/baseline_metrics.csv)
+- [Error analysis](results/metrics/baseline_errors.csv)
+- [Experiment configuration](results/metrics/baseline_config.json)
+- [Train-test indices](results/metrics/baseline_split_indices.json)
+- [Transformed feature names](results/metrics/baseline_feature_names.csv)
 ### 4.2 Data Poisoning Attack
 
 **Responsible:** Role 3
@@ -152,9 +241,17 @@ and Manage functions of the NIST AI RMF.
 
 ## 7. Limitations
 
-Dataset, methodological, security and operational
-limitations will be documented based on the findings
-of the completed experiments.
+The following limitations were identified during baseline development:
+
+- **Class imbalance:** Attack traffic represents approximately 89.81% of the cleaned dataset.
+- **Rare attack classes:** Binary stratification preserves the normal-to-attack ratio but does not guarantee proportional representation of individual attack types.
+- **Potential shortcut learning:** Network port features may capture dataset-specific patterns rather than generalisable attack behaviour.
+- **Generalisability:** Random splitting may distribute similar network flows across training and test sets. Performance in independent IoT environments has not been established.
+- **Data cleaning:** Removing duplicate and conflicting observations before splitting reduces ambiguity and duplicate-related leakage but may exclude legitimate repeated flows and affect the evaluation population.
+- **Adversarial robustness:** High baseline performance does not demonstrate resistance to data poisoning or other adversarial attacks.
+- **Dataset coverage:** Amazon Alexa traffic is mentioned in the dataset description but was not observed in the retrieved target labels.
+
+Additional security, explainability and operational limitations will be documented following the remaining experiments.
 
 ## 8. Team Members and Contributions
 
@@ -173,17 +270,49 @@ Final contributions will be updated before submission.
     ├── README.md
     ├── .gitignore
     ├── notebooks/
+    │   └── 01_baseline.ipynb
     ├── results/
     │   ├── metrics/
+    │   │   ├── baseline_metrics.csv
+    │   │   ├── baseline_errors.csv
+    │   │   ├── baseline_config.json
+    │   │   ├── baseline_split_indices.json
+    │   │   └── baseline_feature_names.csv
     │   └── figures/
+    │       ├── baseline_model_comparison.png
+    │       ├── logistic_regression_confusion_matrix.png
+    │       └── random_forest_confusion_matrix.png
     └── docs/
 
-The pinned requirements.txt file will be added by Role 2.
+The pinned requirements.txt file and dependency security audit will be added by Role 2.
+
+Additional notebooks and experimental artifacts will be added as the project progresses.
 
 ## 10. How to Run
 
-Detailed execution instructions will be provided after
-the experimental notebooks and dependencies are finalised.
+### 10.1 Baseline Experiment
+
+1. Open notebooks/01_baseline.ipynb in Google Colab.
+2. Execute all cells sequentially from top to bottom.
+3. The notebook retrieves the RT-IoT2022 dataset directly from UCI.
+4. Data cleaning, splitting, preprocessing, model training and evaluation are performed automatically.
+5. Evaluation metrics, figures and reproducibility artifacts are exported to results/.
+
+### 10.2 Reproducibility Requirements
+
+Before conducting subsequent experiments, team members should:
+
+- Verify the dataset fingerprint against baseline_config.json.
+- Verify the training and test indices against baseline_split_indices.json.
+- Preserve the original held-out test set.
+- Use the same baseline preprocessing and model configurations.
+- Verify transformed feature names against baseline_feature_names.csv.
+
+The software versions used during baseline development are recorded in baseline_config.json.
+
+A pinned dependency file and clean-environment compatibility verification are pending.
+
+Instructions for poisoning, defence and SHAP experiments will be added by the responsible team members.
 
 ## 11. AI Assistance Declaration
 
